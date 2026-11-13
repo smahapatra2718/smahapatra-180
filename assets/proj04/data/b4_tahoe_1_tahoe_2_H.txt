@@ -1,0 +1,15 @@
+tahoe_1 -> tahoe_2
+Harris corners: 20007 / 20293, kept 500 each after ANMS
+matches (e1/e2 < 0.5): 98
+RANSAC (5000 iters, eps 3.0px): 66 inliers
+reprojection error of automatic H on its inliers: 1.42px
+
+manual H (8 clicked points, error on them 0.17px) =
+[[  0.623544  -0.118244 432.54539 ]
+ [ -0.165297   0.668706 217.682685]
+ [ -0.000169  -0.00012    1.      ]]
+
+automatic H (error on the manual points 1.20px) =
+[[  0.743898  -0.023346 368.377881]
+ [ -0.154443   0.878138 117.283621]
+ [ -0.000158  -0.000012   1.      ]]

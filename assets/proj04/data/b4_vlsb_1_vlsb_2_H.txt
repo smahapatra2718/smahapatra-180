@@ -1,0 +1,15 @@
+vlsb_1 -> vlsb_2
+Harris corners: 17387 / 17928, kept 500 each after ANMS
+matches (e1/e2 < 0.5): 149
+RANSAC (5000 iters, eps 3.0px): 61 inliers
+reprojection error of automatic H on its inliers: 1.63px
+
+manual H (8 clicked points, error on them 3.77px) =
+[[  0.60785    0.020594 576.499258]
+ [ -0.255919   0.85356  137.874145]
+ [ -0.000234  -0.000018   1.      ]]
+
+automatic H (error on the manual points 14.07px) =
+[[  0.700602   0.039368 531.477233]
+ [ -0.211165   0.869458 130.012705]
+ [ -0.000189  -0.000015   1.      ]]

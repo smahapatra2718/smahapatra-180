@@ -21,6 +21,11 @@
 <li><a href="#a2" data-heading-level="1">A.2 Homographies</a></li>
 <li><a href="#a3" data-heading-level="1">A.3 Warping</a></li>
 <li><a href="#a4" data-heading-level="1">A.4 Mosaics</a></li>
+<li class="index-part"><a href="#part-b" data-heading-level="1">Part B</a></li>
+<li><a href="#b1" data-heading-level="1">B.1 Corners</a></li>
+<li><a href="#b2" data-heading-level="1">B.2 Descriptors</a></li>
+<li><a href="#b3" data-heading-level="1">B.3 Matching</a></li>
+<li><a href="#b4" data-heading-level="1">B.4 RANSAC</a></li>
 <li><a href="#learned" data-heading-level="1">Conclusion</a></li>
 </ul>
 </nav>
@@ -31,6 +36,7 @@
 <div class="base-col">
 <p class="kicker">CS 180 · Project 4</p>
 <h1 class="title">Image Warping and Mosaicing</h1>
+<p class="part-names"><span>Part A: Image Warping and Mosaicing</span><span>Part B: Feature Matching for Autostitching</span></p>
 <p class="meta-line meta-line--subtitle">
 <span class="author-text">Samarth Mahapatra</span>
 </p>
@@ -659,9 +665,183 @@
 <p>Using the two-band blending really helps remove any sort of ghosting at high-frequency details and produces an overall smoother image.</p>
 </div>
 
+<div class="section add-top-padding part-start" id="part-b">
+<h1 class="part-title"><span class="part-num">Part B:</span> Feature Matching for Autostitching</h1>
+<p>In this part, we try and develop a method in which we can automatically compute the homography without human-labeled correspondences. Ideally, this will also result in better-looking mosaics.</p>
+<h1 class="group-title" id="b1">B.1 Harris Corner Detection</h1>
+<p>Harris corner detection relies on the principle that we can try and detect corners using gradients. First, we compute horizontal and vertical intensity gradients at each pixel location, which are stored in <math class="inline-math"><mrow><msub><mi>I</mi><mi>x</mi></msub></mrow></math> and <math class="inline-math"><mrow><msub><mi>I</mi><mi>y</mi></msub></mrow></math>, so <math class="inline-math"><mrow><mo>∇</mo><mi>p</mi><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><msup><mrow><mo stretchy="false">[</mo><msub><mi>I</mi><mi>x</mi></msub><mspace width="0.35em"/><msub><mi>I</mi><mi>y</mi></msub><mo stretchy="false">]</mo></mrow><mi>T</mi></msup></mrow></math> at that pixel position. Then we construct</p>
+<div class="metric-equation" tabindex="0" role="region" aria-label="Harris matrix">
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><mi>H</mi><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><mo>∇</mo><mi>p</mi><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo><mspace width="0.1em"/><mo>∇</mo><mi>p</mi><msup><mrow><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo></mrow><mi>T</mi></msup><mo>∗</mo><msub><mi>g</mi><mi>σ</mi></msub><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo></mrow></math>
+</div>
+<p class="continues">Here <math class="inline-math"><mrow><mo>∇</mo><mi>p</mi><mspace width="0.1em"/><mo>∇</mo><msup><mi>p</mi><mi>T</mi></msup></mrow></math> is computed at every pixel, so it is really three images, and the convolution blurs each one separately:</p>
+<div class="metric-equation" tabindex="0" role="region" aria-label="Blurred gradient products">
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><msub><mi>S</mi><mrow><mi>x</mi><mi>x</mi></mrow></msub><mo>=</mo><msub><mi>g</mi><mi>σ</mi></msub><mo>∗</mo><msubsup><mi>I</mi><mi>x</mi><mn>2</mn></msubsup><mo>,</mo><mspace width="2em"/><msub><mi>S</mi><mrow><mi>x</mi><mi>y</mi></mrow></msub><mo>=</mo><msub><mi>g</mi><mi>σ</mi></msub><mo>∗</mo><mrow><msub><mi>I</mi><mi>x</mi></msub><msub><mi>I</mi><mi>y</mi></msub></mrow><mo>,</mo><mspace width="2em"/><msub><mi>S</mi><mrow><mi>y</mi><mi>y</mi></mrow></msub><mo>=</mo><msub><mi>g</mi><mi>σ</mi></msub><mo>∗</mo><msubsup><mi>I</mi><mi>y</mi><mn>2</mn></msubsup></mrow></math>
+</div>
+<p class="continues">The matrix at a pixel reads those three blurred images at that location, so it describes the gradients in a whole neighborhood rather than at a single pixel:</p>
+<div class="metric-equation" tabindex="0" role="region" aria-label="Harris matrix at one pixel">
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><mi>H</mi><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>S</mi><mrow><mi>x</mi><mi>x</mi></mrow></msub><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo></mtd><mtd><msub><mi>S</mi><mrow><mi>x</mi><mi>y</mi></mrow></msub><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo></mtd></mtr><mtr><mtd><msub><mi>S</mi><mrow><mi>x</mi><mi>y</mi></mrow></msub><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo></mtd><mtd><msub><mi>S</mi><mrow><mi>y</mi><mi>y</mi></mrow></msub><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo></mtd></mtr></mtable><mo>]</mo></mrow></mrow></math>
+</div>
+<p class="continues">We can then take a look at the eigenvalues of the matrix. If both are large, that means we have a corner, since shifting in any direction changes the intensity.</p>
+<p class="continues">Rather than computing the eigenvalues directly, each pixel is scored with their harmonic mean, which is large only when both are large:</p>
+<div class="metric-equation" tabindex="0" role="region" aria-label="Corner score">
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mo>det</mo><mi>H</mi><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo></mrow><mrow><mo>tr</mo><mi>H</mi><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false">)</mo></mrow></mfrac><mo>=</mo><mfrac><mrow><msub><mi>λ</mi><mn>1</mn></msub><msub><mi>λ</mi><mn>2</mn></msub></mrow><mrow><msub><mi>λ</mi><mn>1</mn></msub><mo>+</mo><msub><mi>λ</mi><mn>2</mn></msub></mrow></mfrac></mrow></math>
+</div>
+<p>ANMS is a method to reduce the number of corners we detect, since a lot of the Harris corners could be bunched up in areas/are redundant, which can make RANSAC hard later on. Instead, we score each corner, which says how far you go before you find a corner that’s stronger. This distance is the suppression radius <span style="white-space: nowrap"><math class="inline-math"><mrow><mi>r</mi></mrow></math>.</span></p>
+<div class="metric-equation" tabindex="0" role="region" aria-label="Suppression radius">
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><msub><mi>r</mi><mi>i</mi></msub><mo>=</mo><munder><mo movablelimits="false">min</mo><mi>j</mi></munder><mrow><mo>‖</mo><msub><mi mathvariant="bold">x</mi><mi>i</mi></msub><mo>−</mo><msub><mi mathvariant="bold">x</mi><mi>j</mi></msub><mo>‖</mo></mrow><mo>,</mo><mspace width="1em"/><mtext>s.t.</mtext><mspace width="0.6em"/><mi>f</mi><mo stretchy="false">(</mo><msub><mi mathvariant="bold">x</mi><mi>i</mi></msub><mo stretchy="false">)</mo><mo>&lt;</mo><msub><mi>c</mi><mtext>robust</mtext></msub><mspace width="0.15em"/><mi>f</mi><mo stretchy="false">(</mo><msub><mi mathvariant="bold">x</mi><mi>j</mi></msub><mo stretchy="false">)</mo></mrow></math>
+</div>
+<p class="continues">A weak corner sitting next to a strong corner gets a small radius, so we can suppress that one. We end up taking the top 500 corners with the largest radii.</p>
+<div class="matrix-scroll"><div class="matrix matrix--labelled" style="--cols:3; --min-cell:110px">
+<span class="matrix-corner"></span>
+<span class="matrix-col">Harris</span>
+<span class="matrix-col">Top 500</span>
+<span class="matrix-col">ANMS</span>
+<span class="matrix-row">Tahoe</span>
+<div class="cell"><img src="assets/proj04/web/out--b1--tahoe_1_harris.jpg" data-fullres="assets/proj04/out/b1/tahoe_1_harris.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b1--tahoe_1_top500.jpg" data-fullres="assets/proj04/out/b1/tahoe_1_top500.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b1--tahoe_1_anms.jpg" data-fullres="assets/proj04/out/b1/tahoe_1_anms.jpg" alt="" loading="lazy"></div>
+<span class="matrix-row">Gateway</span>
+<div class="cell"><img src="assets/proj04/web/out--b1--gateway_1_harris.jpg" data-fullres="assets/proj04/out/b1/gateway_1_harris.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b1--gateway_1_top500.jpg" data-fullres="assets/proj04/out/b1/gateway_1_top500.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b1--gateway_1_anms.jpg" data-fullres="assets/proj04/out/b1/gateway_1_anms.jpg" alt="" loading="lazy"></div>
+<span class="matrix-row">VLSB</span>
+<div class="cell"><img src="assets/proj04/web/out--b1--vlsb_1_harris.jpg" data-fullres="assets/proj04/out/b1/vlsb_1_harris.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b1--vlsb_1_top500.jpg" data-fullres="assets/proj04/out/b1/vlsb_1_top500.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b1--vlsb_1_anms.jpg" data-fullres="assets/proj04/out/b1/vlsb_1_anms.jpg" alt="" loading="lazy"></div>
+</div></div>
+<p>After filtering the strongest corners and using ANMS, we can see that the pipeline produces many spatially varying detections that mostly land on actual corners.</p>
+</div>
+
+<div class="section add-top-padding" id="b2">
+<h1 class="group-title">B.2 Feature Descriptor Extraction</h1>
+<p>Now we have 500 corners, but we need to match them, and in order to do that, we need a descriptor of what the corner looks like. First, we take each corner and cut out a 40×40 window centered on the corner. We then blur and shrink it to 8×8. Each pixel roughly summarizes a 5×5 block from the original image. We then normalize the patch by subtracting the mean and dividing by the std. dev. to account for different lighting in the two images, and then flatten it to form a length-64 vector that summarizes the corner.</p>
+<p>Blurring and downsampling is important because it’s robust to small pixel shifts that could occur from Harris corner detection, so we want to still be able to match corners even if they aren’t perfectly aligned.</p>
+<div class="tabset">
+<div class="viewset-controls" role="group" aria-label="Scene">
+<button type="button" class="viewset-btn is-active" data-view="tahoe" aria-pressed="true">Tahoe</button>
+<button type="button" class="viewset-btn" data-view="gateway" aria-pressed="false">Gateway</button>
+<button type="button" class="viewset-btn" data-view="vlsb" aria-pressed="false">VLSB</button>
+</div>
+<div class="viewset-panel" data-panel="tahoe" data-label="Tahoe">
+<figure class="solo solo--medium"><img class="solo-img" src="assets/proj04/web/out--b2--tahoe_1_descriptors.jpg" data-fullres="assets/proj04/out/b2/tahoe_1_descriptors.jpg" alt="" loading="lazy"></figure>
+</div>
+<div class="viewset-panel" data-panel="gateway" data-label="Gateway">
+<figure class="solo solo--medium"><img class="solo-img" src="assets/proj04/web/out--b2--gateway_1_descriptors.jpg" data-fullres="assets/proj04/out/b2/gateway_1_descriptors.jpg" alt="" loading="lazy"></figure>
+</div>
+<div class="viewset-panel" data-panel="vlsb" data-label="VLSB">
+<figure class="solo solo--medium"><img class="solo-img" src="assets/proj04/web/out--b2--vlsb_1_descriptors.jpg" data-fullres="assets/proj04/out/b2/vlsb_1_descriptors.jpg" alt="" loading="lazy"></figure>
+</div>
+</div>
+<p class="table-note">A descriptor is computed for all 500 ANMS corners in each image. Each sheet shows 8 of them, picked at random from the corners that ended up as RANSAC inliers.</p>
+</div>
+
+<div class="section add-top-padding" id="b3">
+<h1 class="group-title">B.3 Feature Matching</h1>
+<p>Now we have a bunch of feature descriptors and their corresponding locations, so we need to match them. We take the squared L2 distance between every descriptor in the first image and every descriptor in the second, which gives us a score for each pair (smaller means the two descriptors are more similar). For each descriptor, we take its two closest candidates and keep the match only if the top one is significantly better than the second one. This is done using Lowe’s ratio test:</p>
+<div class="metric-equation" tabindex="0" role="region" aria-label="Lowe ratio">
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><mi>r</mi><mo>=</mo><mfrac><mrow><msub><mi>d</mi><mtext>best</mtext></msub></mrow><mrow><msub><mi>d</mi><mtext>second-best</mtext></msub></mrow></mfrac></mrow></math>
+</div>
+<p class="continues">We keep the match if the ratio is below a threshold. Using the runner-up helps prevent bad matches, such as when multiple descriptors look alike and it’s ambiguous which pair is the true match.</p>
+<div class="tabset">
+<div class="viewset-controls" role="group" aria-label="Scene">
+<button type="button" class="viewset-btn is-active" data-view="tahoe" aria-pressed="true">Tahoe</button>
+<button type="button" class="viewset-btn" data-view="gateway" aria-pressed="false">Gateway</button>
+<button type="button" class="viewset-btn" data-view="vlsb" aria-pressed="false">VLSB</button>
+</div>
+<div class="viewset-panel" data-panel="tahoe" data-label="Tahoe">
+<figure class="solo"><img class="solo-img" src="assets/proj04/web/out--b3--tahoe_1_tahoe_2_matches.jpg" data-fullres="assets/proj04/out/b3/tahoe_1_tahoe_2_matches.jpg" alt="" loading="lazy"></figure>
+<figure class="solo"><img class="solo-img" src="assets/proj04/web/out--b3--tahoe_1_tahoe_2_matched_patches.jpg" data-fullres="assets/proj04/out/b3/tahoe_1_tahoe_2_matched_patches.jpg" alt="" loading="lazy"></figure>
+</div>
+<div class="viewset-panel" data-panel="gateway" data-label="Gateway">
+<figure class="solo"><img class="solo-img" src="assets/proj04/web/out--b3--gateway_1_gateway_2_matches.jpg" data-fullres="assets/proj04/out/b3/gateway_1_gateway_2_matches.jpg" alt="" loading="lazy"></figure>
+<figure class="solo"><img class="solo-img" src="assets/proj04/web/out--b3--gateway_1_gateway_2_matched_patches.jpg" data-fullres="assets/proj04/out/b3/gateway_1_gateway_2_matched_patches.jpg" alt="" loading="lazy"></figure>
+</div>
+<div class="viewset-panel" data-panel="vlsb" data-label="VLSB">
+<figure class="solo"><img class="solo-img" src="assets/proj04/web/out--b3--vlsb_1_vlsb_2_matches.jpg" data-fullres="assets/proj04/out/b3/vlsb_1_vlsb_2_matches.jpg" alt="" loading="lazy"></figure>
+<figure class="solo"><img class="solo-img" src="assets/proj04/web/out--b3--vlsb_1_vlsb_2_matched_patches.jpg" data-fullres="assets/proj04/out/b3/vlsb_1_vlsb_2_matched_patches.jpg" alt="" loading="lazy"></figure>
+</div>
+</div>
+</div>
+
+<div class="section add-top-padding" id="b4">
+<h1 class="group-title">B.4 RANSAC for Robust Homography</h1>
+<p>Now we have a bunch of theoretical matches and need to fit a homography to the accurate points while also ignoring bad points. If we compute the homography over all correspondences right now, it will be incorrect, since least squares optimizes over everything. A homography needs 4 pairs to compute, so if we randomly choose 4 correct pairs, then we can get very accurate homographies. We repeat the following many times:</p>
+<ol>
+<li>Pick 4 matches randomly.</li>
+<li>Compute the homography using least squares.</li>
+<li>Test the homography on every match and see the error between the transformed position and the position returned by the corner + feature matching pipeline. If the error is below a threshold, it’s an inlier; however, if it’s not, then it’s an outlier. If the <math class="inline-math"><mrow><mi>H</mi></mrow></math> has more inliers than any previous one, we remember that inlier set.</li>
+</ol>
+<p>At the end, we take the largest inlier set and recompute <math class="inline-math"><mrow><mi>H</mi></mrow></math> using all these good inliers, which gives us a better homography than just using 4 points.</p>
+<div class="tabset">
+<div class="viewset-controls" role="group" aria-label="Scene">
+<button type="button" class="viewset-btn is-active" data-view="tahoe" aria-pressed="true">Tahoe</button>
+<button type="button" class="viewset-btn" data-view="gateway" aria-pressed="false">Gateway</button>
+<button type="button" class="viewset-btn" data-view="vlsb" aria-pressed="false">VLSB</button>
+</div>
+<div class="viewset-panel" data-panel="tahoe" data-label="Tahoe">
+<figure class="solo"><img class="solo-img" src="assets/proj04/web/out--b4--tahoe_1_tahoe_2_ransac.jpg" data-fullres="assets/proj04/out/b4/tahoe_1_tahoe_2_ransac.jpg" alt="" loading="lazy"></figure>
+</div>
+<div class="viewset-panel" data-panel="gateway" data-label="Gateway">
+<figure class="solo"><img class="solo-img" src="assets/proj04/web/out--b4--gateway_1_gateway_2_ransac.jpg" data-fullres="assets/proj04/out/b4/gateway_1_gateway_2_ransac.jpg" alt="" loading="lazy"></figure>
+</div>
+<div class="viewset-panel" data-panel="vlsb" data-label="VLSB">
+<figure class="solo"><img class="solo-img" src="assets/proj04/web/out--b4--vlsb_1_vlsb_2_ransac.jpg" data-fullres="assets/proj04/out/b4/vlsb_1_vlsb_2_ransac.jpg" alt="" loading="lazy"></figure>
+</div>
+</div>
+<p>We can see that RANSAC produces a list of inliers that seem well matched and also successfully detects suboptimal matches that may mess up the homography calculation.</p>
+
+<h2>Tahoe</h2>
+<div class="matrix-scroll"><div class="matrix matrix--labelled" style="--cols:2; --min-cell:140px">
+<span class="matrix-corner"></span>
+<span class="matrix-col">Manual</span>
+<span class="matrix-col">Automatic</span>
+<span class="matrix-row">No blending</span>
+<div class="cell"><img src="assets/proj04/web/out--b4--tahoe_manual_noblend.jpg" data-fullres="assets/proj04/out/b4/tahoe_manual_noblend.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b4--tahoe_auto_noblend.jpg" data-fullres="assets/proj04/out/b4/tahoe_auto_noblend.jpg" alt="" loading="lazy"></div>
+<span class="matrix-row">Feathered</span>
+<div class="cell"><img src="assets/proj04/web/out--b4--tahoe_manual_feathered.jpg" data-fullres="assets/proj04/out/b4/tahoe_manual_feathered.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b4--tahoe_auto_feathered.jpg" data-fullres="assets/proj04/out/b4/tahoe_auto_feathered.jpg" alt="" loading="lazy"></div>
+<span class="matrix-row">Two-band</span>
+<div class="cell"><img src="assets/proj04/web/out--b4--tahoe_manual.jpg" data-fullres="assets/proj04/out/b4/tahoe_manual.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b4--tahoe_auto.jpg" data-fullres="assets/proj04/out/b4/tahoe_auto.jpg" alt="" loading="lazy"></div>
+</div></div>
+<h2>Gateway</h2>
+<div class="matrix-scroll"><div class="matrix matrix--labelled" style="--cols:2; --min-cell:140px">
+<span class="matrix-corner"></span>
+<span class="matrix-col">Manual</span>
+<span class="matrix-col">Automatic</span>
+<span class="matrix-row">No blending</span>
+<div class="cell"><img src="assets/proj04/web/out--b4--gateway_manual_noblend.jpg" data-fullres="assets/proj04/out/b4/gateway_manual_noblend.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b4--gateway_auto_noblend.jpg" data-fullres="assets/proj04/out/b4/gateway_auto_noblend.jpg" alt="" loading="lazy"></div>
+<span class="matrix-row">Feathered</span>
+<div class="cell"><img src="assets/proj04/web/out--b4--gateway_manual_feathered.jpg" data-fullres="assets/proj04/out/b4/gateway_manual_feathered.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b4--gateway_auto_feathered.jpg" data-fullres="assets/proj04/out/b4/gateway_auto_feathered.jpg" alt="" loading="lazy"></div>
+<span class="matrix-row">Two-band</span>
+<div class="cell"><img src="assets/proj04/web/out--b4--gateway_manual.jpg" data-fullres="assets/proj04/out/b4/gateway_manual.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b4--gateway_auto.jpg" data-fullres="assets/proj04/out/b4/gateway_auto.jpg" alt="" loading="lazy"></div>
+</div></div>
+<h2>VLSB</h2>
+<div class="matrix-scroll"><div class="matrix matrix--labelled" style="--cols:2; --min-cell:140px">
+<span class="matrix-corner"></span>
+<span class="matrix-col">Manual</span>
+<span class="matrix-col">Automatic</span>
+<span class="matrix-row">No blending</span>
+<div class="cell"><img src="assets/proj04/web/out--b4--vlsb_manual_noblend.jpg" data-fullres="assets/proj04/out/b4/vlsb_manual_noblend.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b4--vlsb_auto_noblend.jpg" data-fullres="assets/proj04/out/b4/vlsb_auto_noblend.jpg" alt="" loading="lazy"></div>
+<span class="matrix-row">Feathered</span>
+<div class="cell"><img src="assets/proj04/web/out--b4--vlsb_manual_feathered.jpg" data-fullres="assets/proj04/out/b4/vlsb_manual_feathered.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b4--vlsb_auto_feathered.jpg" data-fullres="assets/proj04/out/b4/vlsb_auto_feathered.jpg" alt="" loading="lazy"></div>
+<span class="matrix-row">Two-band</span>
+<div class="cell"><img src="assets/proj04/web/out--b4--vlsb_manual.jpg" data-fullres="assets/proj04/out/b4/vlsb_manual.jpg" alt="" loading="lazy"></div>
+<div class="cell"><img src="assets/proj04/web/out--b4--vlsb_auto.jpg" data-fullres="assets/proj04/out/b4/vlsb_auto.jpg" alt="" loading="lazy"></div>
+</div></div>
+<p>I think my hand-picked correspondences were quite good, so the manual results after two-band blending look quite nice, but the automatic alignment appears to be able to calculate optimal homographies well and produces good-looking results even with just feathering. This is most noticeable on the Tahoe scene.</p>
+</div>
+
 <div class="section add-top-padding" id="learned">
 <h1 class="group-title">Conclusion</h1>
 <p>This project gave me really good intuition for how to take two different viewpoints of a scene and bring them together to create one coherent image. I learned first how to capture two images that are well suited for composition, how to calculate the transform between them, then how to elegantly apply that transform, and finally cleanly blend the warped images to make a nice mosaic.</p>
+<p>Part B gave me a powerful toolkit for doing automatic feature detection and alignment, and I gained the knowledge of exactly how these algorithms work and why they are useful!</p>
 </div>
 
 <footer class="foot foot--three">
@@ -730,6 +910,7 @@
     controls.className = 'compare-expand';
     var labels = compare.querySelectorAll('.compare-label');
     compare.querySelectorAll(':scope > .layer').forEach(function (layer, i) {
+      if (!layer.querySelector('img[data-fullres]')) return;
       var link = document.createElement('a');
       link.textContent = 'Expand ' + (labels[i] ? labels[i].textContent : 'image');
       wire(link, function () { return layer.querySelector('img[data-fullres]'); });
@@ -779,6 +960,34 @@ document.querySelectorAll('.viewset').forEach(function (set) {
   });
   show('split');
   viewsets.push(show);
+});
+
+// Scene tabs: one panel at a time. "See all separately" (and printing) shows
+// every panel and hides the tabs.
+document.querySelectorAll('.tabset').forEach(function (set) {
+  var controls = set.querySelector(':scope > .viewset-controls');
+  var btns = controls.querySelectorAll('.viewset-btn');
+  var panels = set.querySelectorAll(':scope > .viewset-panel');
+  var current = btns[0].dataset.view;
+  var show = function (view) {
+    panels.forEach(function (p) { p.hidden = p.dataset.panel !== view; });
+    btns.forEach(function (b) {
+      var on = b.dataset.view === view;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  };
+  btns.forEach(function (b) {
+    b.addEventListener('click', function () { current = b.dataset.view; show(current); });
+  });
+  show(current);
+  viewsets.push(function (mode) {
+    var all = mode === 'pair';
+    controls.hidden = all;
+    set.classList.toggle('is-all', all);
+    if (all) panels.forEach(function (p) { p.hidden = false; });
+    else show(current);
+  });
 });
 
 // Footer control: every comparison on the page as separate images at once.

@@ -1,0 +1,15 @@
+gateway_1 -> gateway_2
+Harris corners: 18820 / 18903, kept 500 each after ANMS
+matches (e1/e2 < 0.5): 159
+RANSAC (5000 iters, eps 3.0px): 76 inliers
+reprojection error of automatic H on its inliers: 1.52px
+
+manual H (8 clicked points, error on them 1.56px) =
+[[   1.180322    0.128174 -131.679056]
+ [  -0.001194    1.356987 -552.888002]
+ [  -0.000021    0.00018     1.      ]]
+
+automatic H (error on the manual points 4.62px) =
+[[   1.207698    0.125457 -140.485526]
+ [   0.009808    1.365075 -564.00149 ]
+ [  -0.000003    0.000179    1.      ]]

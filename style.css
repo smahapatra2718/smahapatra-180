@@ -548,6 +548,22 @@ td.placeholder { font-style: italic; }
 
 .viewset-panel + .viewset-panel { margin-top: 20px; }
 
+/* Scene tabs: one panel at a time; "see all" labels each panel instead. */
+.viewset-controls[hidden] { display: none; }
+.tabset { margin: 20px 0; }
+.tabset .viewset-panel > .solo:first-child { margin-top: 0; }
+.tabset .viewset-panel > .solo + .solo { margin-top: 16px; }
+.tabset.is-all .viewset-panel::before,
+.no-js .tabset .viewset-panel::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 8px;
+    font-family: 'Avenir Next', Avenir, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: #929292;
+}
+
 /* ---- colophon --------------------------------------------------------- */
 
 .colophon {
