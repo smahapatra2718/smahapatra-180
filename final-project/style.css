@@ -7,6 +7,9 @@ h1{font-size:clamp(60px,7vw,86px);line-height:1;margin:13px 0 8px;font-weight:80
 header p{max-width:none;font-size:clamp(23px,3vw,34px);letter-spacing:-.035em;font-weight:430;margin:0;line-height:1.25}
 .authors{margin-top:16px;font-weight:500;text-wrap:balance}
 .course{margin:4px 0 22px;color:#606673}
+.paper{white-space:nowrap;font-weight:550}
+.paper::before{content:"·";margin:0 .6em}
+@media(max-width:480px){.paper{display:block;margin-top:6px}.paper::before{display:none}}
 a{text-decoration:none;color:#1465bd}
 a:hover{text-decoration:underline}
 nav{display:flex;justify-content:center;align-items:center;gap:18px;font-size:16px;font-weight:510}

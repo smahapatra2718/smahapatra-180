@@ -1,0 +1,161 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{times,graphicx,amsmath}
+\graphicspath{{figures/}}
+\setlength{\textfloatsep}{10pt}
+\setlength{\dbltextfloatsep}{10pt}
+\setlength{\intextsep}{9pt}
+\pagestyle{plain}
+\makeatletter
+\newcommand{\figtype}{\def\@captype{figure}}
+\makeatother
+\newcommand{\panelwidth}{\linewidth}
+\newcommand{\panel}[3]{\par\begingroup\centering\figtype
+  \includegraphics[width=\panelwidth]{#1}\par
+  \caption{#2}\label{#3}\par\endgroup}
+\newcommand{\banner}[3]{\twocolumn[{\panel{#1}{#2}{#3}}]}
+\title{POLKA: Learning Bimanual Manipulation from\\Passive Grippers and Stereo Fisheye Video}
+\author{\IEEEauthorblockN{Samarth Mahapatra, John Joseph, Ethan Ransing, Alvin Zhu}
+\IEEEauthorblockA{University of California, Berkeley \quad CS 180 Final Project}}
+\begin{document}
+\twocolumn[{\renewcommand\twocolumn[1][]{#1}\maketitle
+\panel{splash}{\textbf{From human demonstration to robot action.} A person operates printed grippers in view of a fixed stereo pair. We fit articulated models to the colored dots, turning video into two trajectories. At deployment the policy observes magnified stereo views and commands matching robot grippers.}{fig:overview}}]
+
+\begin{abstract}
+POLKA recovers the pose and jaw opening of passive grippers from stereo fisheye video. We match triangles of colored dots, then fit continuous trajectories to both views. A flow-matching policy learns from these trajectories and gaze-centered crops. Median position discrepancies against robot forward kinematics range from 1.91 to 2.94~mm. On held-out demonstrations, mean position errors over 1.1~s are 25.9~mm for an earbud task and 30.8~mm for a bag task. A robot rollout shows the policy lifting and opening an earbud case.
+\end{abstract}
+
+\section{Introduction}
+Opening an earbud case takes two coordinated motions. One hand steadies the case while the other finds the lip of the lid. From across the table the fingers can obscure the contact, and the lid occupies only a small part of the image. Yet the same wide view must capture both hands as they approach from opposite sides.
+
+The Universal Manipulation Interface (UMI)~\cite{umi} lets people demonstrate tasks with handheld grippers. Its wrist cameras travel with the grippers, keeping contact in view and supporting motion estimation. Eye, Robot~\cite{eye} and EyeRobot 2.0~\cite{eye2} explore a complementary approach in which a policy directs its gaze toward useful regions of the scene. We ask how far a single external stereo rig can serve both purposes when the demonstrator holds no cameras.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=.68\linewidth]{hardware}
+\caption{\textbf{Shared gripper geometry.} The handheld and robot versions have different mounts. Printed features on the housing and moving jaws tie both versions to a common model. The bottom row shows the parts during printing.}
+\label{fig:hardware}
+\end{figure}
+
+We use the same calibration twice (Fig.~\ref{fig:overview}). First we locate known marks in full-resolution images to recover human actions. Then we render small perspective views around a fixation to preserve the detail needed to predict those actions.
+
+\section{Capture system}
+Each handheld gripper carries 120 cyan, magenta and yellow dots on dark plastic (Fig.~\ref{fig:hardware}). The two hands have different color arrangements. A geared mechanism couples the jaws, so one angle $q$ describes their opposing rotations. We store each dot's center, surface normal and rigid part in the CAD model. A marker on a jaw traces an arc about its pivot. Observing only that jaw can leave its angle ambiguous because a change in $q$ can be offset by rotating the entire gripper.
+
+\banner{tracking_fig}{\textbf{Acquiring and following a gripper.} Left: same-color rays produce candidate points. Triangles on the housing and fingers link these observations to the CAD model. The dense cloud provides visual context only. Right: extrapolation predicts visible dots, one-to-one matching establishes correspondences, and joint refinement places the mesh over the image.}{fig:tracking}
+\section{From stereo pixels to articulated pose}
+\subsection{Calibration and ray geometry}
+Two $2448\times2048$ fisheye cameras sit about 7~cm apart. We move a ChArUco board across the field of view to fit each lens and the rigid transform between cameras. The Kannala--Brandt model~\cite{kb} maps ray angle $\theta$ to radius before focal scaling:
+\begin{equation}
+ r(\theta)=\theta+\sum_{j=1}^{4} k_j\theta^{2j+1}.
+\end{equation}
+Inverting this function gives a bearing even near the image rim. Corner reprojection error is 0.24~px. After stereo rectification, corresponding corners differ vertically by 0.19~px. We track directly in the original fisheye images.
+
+\subsection{Color and stereo correspondence}
+We threshold hue, saturation and value in HSV. On OpenCV's 0--179 hue scale, cyan spans 77--105 and yellow 20--37. Warm lighting moves magenta across the hue boundary, so we accept 163--179 and 0--7. We filter connected regions by area and circularity and require a dark surround for yellow to suppress the jaw material. Video chroma has half the spatial resolution in each direction. We therefore refine each center using full-resolution brightness above the local background.
+
+We pair same-color detections across views. For each pair we take the midpoint of the rays' closest approach in the left camera frame. We keep depths of 6~cm to 1.5~m with reprojection error below 2~px per eye. False pairs can still pass.
+
+\subsection{Consensus over rigid triangles}
+We resolve the remaining ambiguity with a constrained variant of random sample consensus~\cite{ransac} (Fig.~\ref{fig:tracking}). We enumerate triples that share no image detection and satisfy physical size bounds. If more than 6,000 survive, we sample 6,000 without replacement. Each triple must match the colors and three edge lengths of a CAD triangle within 3~mm. Restricting each model triangle to a single rigid part preserves these lengths as the jaws open.
+
+Kabsch alignment~\cite{kabsch} estimates a rigid transform from each match. We test jaw angles at $2^\circ$ intervals and count model dots with a same-color 3D neighbor within 4~mm. We verify up to 12 distinct high-scoring candidates in both images. A chance triangle match rarely accounts for dots across the whole gripper.
+
+\subsection{Tracking and joint refinement}
+We extrapolate recent motion and project front-facing dots into each camera. The Hungarian algorithm~\cite{hungarian} assigns detections to predictions of the same color. Given matches $\mathcal M$, we refine rotation $R$, translation $t$ and jaw angle $q$ using Levenberg--Marquardt~\cite{lm}:
+\begin{equation}
+ \min_{R,t,q}\sum_{(c,i)\in\mathcal M}
+ \|u_{ci}-\pi_c(RX_i(q)+t)\|_2^2 .
+\end{equation}
+Here $X_i(q)$ is the articulated dot position, $u_{ci}$ its detected center and $\pi_c$ the calibrated projection into camera $c$. We alternate matching and fitting with gates of 16, 6 and 4~px. If support falls too low, we repeat global acquisition.
+
+\renewcommand{\panelwidth}{.78\linewidth}
+\banner{dit_arch}{\textbf{Predicting a bimanual trajectory.} A frozen image encoder supplies stereo features. Six transformer blocks condition noisy action tokens on these features, gripper state and flow time. Ten integration steps produce a joint sequence for both hands. The two curves illustrate the output trajectories.}{fig:dit}
+\renewcommand{\panelwidth}{\linewidth}
+\section{From tracks to training examples}
+\subsection{Accounting for exposure time}
+Paired exposures can observe different poses during fast motion. We fit a cubic B-spline to translation, rotation and jaw angle, normalizing the blended quaternion. Each dot contributes a residual at its own exposure time. A Huber loss limits the influence of outliers and a second-difference penalty smooths the curve.
+
+We search again around projected dots within 8~px, then 4~px after refitting. We flag interpolated samples, evaluate both hands at a common time in the left camera frame and normalize jaw travel to $[0,1]$.
+
+\begin{figure}[b]
+\panel{opening.pdf}{\textbf{One AirPods demonstration.} Jaw travel from 558 stereo pairs. The shaded interval spans 45 samples at 40~Hz. Each sample also contains both grippers' 3D positions and orientations.}{fig:jaw}
+\end{figure}
+
+\subsection{Virtual cameras and homographies}
+With virtual intrinsics $K_v$ and gaze rotation $R_v$, pixel $p$ samples the fisheye image at
+\begin{equation}
+ u=\pi_{\rm fish}(R_v K_v^{-1}p).
+\end{equation}
+For two pinholes sharing a center this change of view is a homography $p'\sim K' R K^{-1}p$. The nonlinear fisheye projection and depth-dependent stereo parallax require separate ray maps for the two eyes. We sample both with bilinear interpolation.
+
+\begin{figure}[t]
+\panel{gaze}{\textbf{Virtual gaze.} Curved grids show perspective sampling regions in a fisheye frame. The illustration includes a wider context view. The hand policy uses the two narrower scales per eye.}{fig:gaze}
+\end{figure}
+
+\section{Learning and executing actions}
+\subsection{Gaze-conditioned behavior cloning}
+A selector trained with proximal policy optimization~\cite{ppo} chooses a target such as the case or earbuds. We freeze both selector and gaze weights during final hand training. A learned gaze policy directs two $256\times256$ crops per eye toward it (Fig.~\ref{fig:gaze}). The $21^\circ$ view resolves contact and the $57^\circ$ view retains context.
+
+A frozen DINOv3 ViT-S/16~\cite{dino} encodes all four crops. A diffusion transformer~\cite{dit} combines vision, gripper state and noisy actions (Fig.~\ref{fig:dit}). Each chunk $x_0$ contains 45 pose and jaw samples per hand at 40~Hz (Fig.~\ref{fig:jaw}).
+
+\subsection{Flow matching and replanning}
+We sample Gaussian noise $\epsilon$ and draw flow time $s$ from a beta distribution. Conditional flow matching~\cite{flow} uses the straight path
+\begin{align}
+ x_s&=(1-s)x_0+s\epsilon,\\
+ \mathcal L&=\mathrm{E}\big[\|v_\phi(x_s,s,o)-(\epsilon-x_0)\|_2^2\big],
+\end{align}
+where $o$ denotes the observations and actions are standardized. At inference we integrate from noise to action with ten Euler steps, subtracting $0.1v_\phi$ per step.
+
+Following real-time chunking~\cite{rtc}, we condition on actions already committed during inference and score only the remaining slots during training. The robot transforms predictions into its base frame and joins successive plans at the last committed sample. A model predictive controller tracks the resulting Cartesian references.
+
+\banner{tasks}{\textbf{Human demonstrations.} Top: lift the charging case, open it, remove the earbuds and return the case. Bottom: put a dongle in a bag and close it, or stack two blocks. These frames show the demonstrated sequences. We evaluate held-out predictions on the first two tasks.}{fig:tasks}
+\section{Evaluation}
+\subsection{How closely does vision agree with robot kinematics?}
+We mounted a marked gripper on the robot and compared the visual estimate to the CAD mount pose propagated through forward kinematics. The tracker received images alone. We fitted a constant time offset per recording to align camera and robot clocks. For static holds we use a median pose per hold. For sweeps we evaluate each moving frame.
+
+\begin{table}[h]
+\centering
+\caption{Gripper origin error against forward kinematics. Position columns give median / 95th percentile in mm. Rotation is the median absolute angular error.}
+\label{tab:track}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}
+\hline
+Peak speed & Samples & Calibrated & Aligned & Rotation\\ \hline
+Static & 44 & 2.36 / 2.94 & 0.79 / 1.62 & $0.85^\circ$\\
+5 cm/s & 7,722 & 1.91 / 2.82 & 0.82 / 1.39 & $0.90^\circ$\\
+32 cm/s & 617 & 2.94 / 5.32 & 1.36 / 5.93 & $1.04^\circ$\\ \hline
+\end{tabular}
+\end{table}
+
+The calibrated comparison uses the fixed camera-to-base transform. The aligned comparison refits one rigid transform to each run, measuring how well the trajectory shape agrees after removing a systematic offset. On the slow sweep the median falls from 1.91 to 0.82~mm (Table~\ref{tab:track}). A single transform explains much of this discrepancy. On the fast sweep the aligned 95th percentile rises to 5.93~mm, so rigid alignment leaves substantial local errors. The reference itself depends on the mount and arm kinematics.
+
+\subsection{How predictable is a demonstration?}
+We train separate policies on the AirPods and bag tasks (Fig.~\ref{fig:tasks}). For each task we reserve recordings 5, 15, 25, 35 and 45 before training. Holding out complete recordings prevents overlapping action windows from crossing the split. We train for one million environment steps per task with 10\% dropout on the gripper-state token.
+
+\begin{table}[t]
+\centering
+\caption{Held-out position error in mm. Mean averages over the prediction horizon. End scores its final sample.}
+\label{tab:policy}
+\begin{tabular}{lrrrr}
+\hline
+Task & Train takes & Test takes & Mean & End\\ \hline
+AirPods & 42 & 5 & 25.9 & 30.4\\
+Dongle into bag & 43 & 5 & 30.8 & 38.7\\ \hline
+\end{tabular}
+\end{table}
+
+We measure Euclidean position error in the gaze frame during replay and average the two hands equally. The final sample has higher error than the average on both tasks (Table~\ref{tab:policy}). The difference is 4.5~mm for AirPods and 7.9~mm for the bag. A policy can follow a plausible approach at a different speed and still incur substantial error against a single recorded future.
+
+\subsection{Physical deployment}
+The hand policies learned from human demonstrations alone. In an AirPods rollout the robot lifts the case, opens the lid and attempts to grasp an earbud. The first grasp misses. The fingers reposition and approach again. Opening the case illustrates transfer from handheld demonstrations to coordinated robot motion. The miss also illustrates the limits of a trajectory metric: a small displacement at contact can change the outcome of a grasp.
+
+\section{Discussion and conclusion}
+A subpixel residual measures agreement with images. The kinematic comparison adds a metric reference, but one that depends on the robot calibration. Predicting a human action introduces a third source of variation: several trajectories can achieve the same grasp. These distinctions preclude attributing the gap between millimeter-scale tracking and centimeter-scale prediction errors to the hand policy alone.
+
+POLKA uses one fixed stereo rig to recover demonstrations and supply detail around a moving fixation. Its main constraints are visibility of the printed dots, color shifts under different lighting and changes in appearance when robot arms replace human hands. A controlled comparison of fixed and active crops with identical training settings would isolate the effect of gaze. Repeated trials with randomized initial poses and separate scores for lifting, opening and extracting an earbud would establish how often the observed behavior succeeds.
+\clearpage
+\bibliographystyle{unsrt}
+\bibliography{references}
+\end{document}
